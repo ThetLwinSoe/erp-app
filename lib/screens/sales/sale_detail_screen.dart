@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/sales_provider.dart';
 import '../../config/theme.dart';
 import '../../config/constants.dart';
@@ -28,11 +29,12 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
   void _showStatusUpdateDialog(Sale sale) {
     final availableStatuses = <String>[];
 
-    // Determine available status transitions
+    // Determine available status transitions. Sale Reps cannot cancel their
+    // own orders, so 'cancelled' is intentionally left out here.
     if (sale.status == 'pending') {
-      availableStatuses.addAll(['confirmed', 'cancelled']);
+      availableStatuses.add('confirmed');
     } else if (sale.status == 'confirmed') {
-      availableStatuses.addAll(['shipped', 'cancelled']);
+      availableStatuses.add('shipped');
     } else if (sale.status == 'shipped') {
       availableStatuses.add('delivered');
     }
@@ -93,45 +95,6 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
     );
   }
 
-  void _showDeleteConfirmation(Sale sale) {
-    showDialog(
-      context: context,
-      // Named dialogContext so it can't shadow the State's own `context` -
-      // it's popped (and thus invalid to use) before the await below, so
-      // the post-delete pop/snackbar must use the State's context (popping
-      // this screen itself, not the already-closed dialog), which the
-      // `mounted` checks below actually guard.
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete Sale'),
-        content: Text('Are you sure you want to delete order ${sale.orderNumber}?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(dialogContext);
-              final provider = context.read<SalesProvider>();
-              final success = await provider.deleteSale(widget.saleId);
-              if (success && mounted) {
-                Navigator.pop(context, true);
-              } else if (mounted && provider.errorMessage != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(provider.errorMessage!)),
-                );
-              }
-            },
-            child: const Text(
-              'Delete',
-              style: TextStyle(color: AppTheme.errorColor),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -143,12 +106,16 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
               final sale = provider.selectedSale;
               if (sale == null) return const SizedBox.shrink();
 
+              // Sale Rep is read-only on order status - confirming, shipping,
+              // delivering, and cancelling are review/fulfillment steps owned
+              // by Admin/Manager/Staff, not the rep who created the order.
+              final isSaleRep = context.watch<AuthProvider>().user?.isSaleRep ?? false;
+              if (isSaleRep) return const SizedBox.shrink();
+
               return PopupMenuButton<String>(
                 onSelected: (value) {
                   if (value == 'status') {
                     _showStatusUpdateDialog(sale);
-                  } else if (value == 'delete' && sale.canCancel) {
-                    _showDeleteConfirmation(sale);
                   }
                 },
                 itemBuilder: (context) => [
@@ -162,17 +129,6 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                       ],
                     ),
                   ),
-                  if (sale.canCancel)
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete, color: AppTheme.errorColor),
-                          SizedBox(width: 8),
-                          Text('Delete', style: TextStyle(color: AppTheme.errorColor)),
-                        ],
-                      ),
-                    ),
                 ],
               );
             },
