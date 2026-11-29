@@ -29,12 +29,14 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
   void _showStatusUpdateDialog(Sale sale) {
     final availableStatuses = <String>[];
 
-    // Determine available status transitions. Sale Reps cannot cancel their
-    // own orders, so 'cancelled' is intentionally left out here.
+    // Determine available status transitions. This dialog is only reachable
+    // by Admin/Manager/Staff (Sale Rep is blocked higher up, at the
+    // PopupMenuButton itself), so cancel stays available here for pending
+    // and confirmed orders.
     if (sale.status == 'pending') {
-      availableStatuses.add('confirmed');
+      availableStatuses.addAll(['confirmed', 'cancelled']);
     } else if (sale.status == 'confirmed') {
-      availableStatuses.add('shipped');
+      availableStatuses.addAll(['shipped', 'cancelled']);
     } else if (sale.status == 'shipped') {
       availableStatuses.add('delivered');
     }
