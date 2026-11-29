@@ -83,7 +83,6 @@ class Sale {
   bool get isDelivered => status == 'delivered';
   bool get isCancelled => status == 'cancelled';
   bool get canEdit => isPending;
-  bool get canCancel => isPending || isConfirmed;
 }
 
 class SaleItem {

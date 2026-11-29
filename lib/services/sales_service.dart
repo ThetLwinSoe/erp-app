@@ -128,22 +128,6 @@ class SalesService {
     }
   }
 
-  Future<ApiResponse<bool>> deleteSale(int id) async {
-    try {
-      final response = await _api.delete('/sales/$id');
-
-      if (response.statusCode == 200) {
-        return ApiResponse.success(true, message: 'Sale deleted successfully');
-      }
-
-      return ApiResponse.error('Failed to delete sale');
-    } on DioException catch (e) {
-      return ApiResponse.error(_getErrorMessage(e));
-    } catch (e) {
-      return ApiResponse.error('An unexpected error occurred');
-    }
-  }
-
   Future<ApiResponse<Map<String, dynamic>>> getSalesReport({
     String? startDate,
     String? endDate,
