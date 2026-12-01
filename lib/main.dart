@@ -7,6 +7,7 @@ import 'providers/auth_provider.dart';
 import 'providers/sales_provider.dart';
 import 'providers/customer_provider.dart';
 import 'providers/product_provider.dart';
+import 'providers/call_plan_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 
@@ -41,6 +42,7 @@ class ERPSalesApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SalesProvider()),
         ChangeNotifierProvider(create: (_) => CustomerProvider()),
         ChangeNotifierProvider(create: (_) => ProductProvider()),
+        ChangeNotifierProvider(create: (_) => CallPlanProvider()),
       ],
       child: MaterialApp(
         title: 'ERP Sales App',

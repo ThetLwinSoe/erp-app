@@ -20,6 +20,9 @@ class Sale {
   final List<SaleItem>? items;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  // Set when this sale was taken during a Call Plan visit (Phase 2). Null for every
+  // ordinary sale.
+  final int? callPlanVisitId;
 
   Sale({
     required this.id,
@@ -39,6 +42,7 @@ class Sale {
     this.items,
     this.createdAt,
     this.updatedAt,
+    this.callPlanVisitId,
   });
 
   factory Sale.fromJson(Map<String, dynamic> json) {
@@ -66,6 +70,7 @@ class Sale {
           : null,
       createdAt: json['createdAt'] != null ? DateTime.parse(json['createdAt']) : null,
       updatedAt: json['updatedAt'] != null ? DateTime.parse(json['updatedAt']) : null,
+      callPlanVisitId: json['callPlanVisitId'],
     );
   }
 
@@ -152,6 +157,8 @@ class CreateSaleRequest {
   final double discountPercent;
   final String? notes;
   final List<CreateSaleItemRequest> items;
+  // Set when this sale is taken from a Call Plan visit's "Take Order" button (Phase 2).
+  final int? callPlanVisitId;
 
   CreateSaleRequest({
     required this.customerId,
@@ -159,6 +166,7 @@ class CreateSaleRequest {
     this.discountPercent = 0,
     this.notes,
     required this.items,
+    this.callPlanVisitId,
   });
 
   Map<String, dynamic> toJson() {
@@ -168,6 +176,7 @@ class CreateSaleRequest {
       'discountPercent': discountPercent,
       'notes': notes,
       'items': items.map((item) => item.toJson()).toList(),
+      if (callPlanVisitId != null) 'callPlanVisitId': callPlanVisitId,
     };
   }
 }

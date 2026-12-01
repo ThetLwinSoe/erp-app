@@ -16,9 +16,10 @@ const int _kTodaySalesLimit = 100;
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onViewSales;
+  final VoidCallback onViewCalls;
   final bool isActive;
 
-  const DashboardScreen({super.key, required this.onViewSales, required this.isActive});
+  const DashboardScreen({super.key, required this.onViewSales, required this.onViewCalls, required this.isActive});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -98,7 +99,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 20),
 
             // Quick Actions
-            _buildQuickActions(),
+            _buildQuickActions(user),
             const SizedBox(height: 20),
 
             // Statistics Cards
@@ -174,7 +175,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildQuickActions() {
+  Widget _buildQuickActions(user) {
+    // A Sale Rep with Call Plan access can only take orders from a checked-in visit -
+    // the free-form "New Sale" action is replaced with a jump to Today's Calls instead
+    // of just disappearing, so the two-card layout still means something.
+    final restricted = user?.restrictedToCallPlanOrders ?? false;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -190,12 +196,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Row(
           children: [
             Expanded(
-              child: _buildActionCard(
-                icon: Icons.add_shopping_cart,
-                label: 'New Sale',
-                color: AppTheme.successColor,
-                onTap: _openCreateSale,
-              ),
+              child: restricted
+                  ? _buildActionCard(
+                      icon: Icons.route,
+                      label: "Today's Calls",
+                      color: AppTheme.successColor,
+                      onTap: widget.onViewCalls,
+                    )
+                  : _buildActionCard(
+                      icon: Icons.add_shopping_cart,
+                      label: 'New Sale',
+                      color: AppTheme.successColor,
+                      onTap: _openCreateSale,
+                    ),
             ),
             const SizedBox(width: 12),
             Expanded(
