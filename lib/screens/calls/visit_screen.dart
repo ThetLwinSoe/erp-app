@@ -71,6 +71,7 @@ class _VisitScreenState extends State<VisitScreen> {
   Future<void> _skip() async {
     final reason = await _promptSkipReason();
     if (reason == null || reason.trim().isEmpty) return;
+    if (!mounted) return;
 
     setState(() => _busy = true);
     final ok = await context.read<CallPlanProvider>().skipVisit(_visit.id, reason: reason.trim());
@@ -121,6 +122,7 @@ class _VisitScreenState extends State<VisitScreen> {
   Future<void> _checkOut() async {
     final result = await showCheckOutSheet(context, hasLinkedOrder: _tookOrder);
     if (result == null) return;
+    if (!mounted) return;
 
     setState(() => _busy = true);
     final ok = await context.read<CallPlanProvider>().checkOut(_visit.id, outcome: result.outcome, notes: result.notes);

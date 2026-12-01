@@ -81,6 +81,7 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
       ),
     );
     if (confirm != true) return;
+    if (!mounted) return;
 
     final ok = await context.read<CallPlanProvider>().updateStatus(planId, 'completed');
     if (!mounted) return;
