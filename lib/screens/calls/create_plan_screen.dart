@@ -10,6 +10,8 @@ import '../../models/call_plan_visit.dart';
 
 // Must match CALL_PLAN_MAX_DAYS_AHEAD in erp-system's src/utils/constants.js.
 const int _kMaxDaysAhead = 60;
+// Must match CALL_PLAN_MAX_VISITS in erp-system's src/utils/constants.js.
+const int _kMaxVisits = 50;
 
 class _PlanVisitDraft {
   final int customerId;
@@ -112,6 +114,10 @@ class _CreatePlanScreenState extends State<CreatePlanScreen> {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This customer is already in the plan')));
             return;
           }
+          if (_visits.length >= _kMaxVisits) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A plan can have at most $_kMaxVisits customers')));
+            return;
+          }
           setState(() {
             _visits.add(_PlanVisitDraft(
               customerId: customer.id,
@@ -190,18 +196,32 @@ class _CreatePlanScreenState extends State<CreatePlanScreen> {
 
     final provider = context.read<CallPlanProvider>();
     dynamic result;
+    String? partialFailureMessage;
 
     if (_isEditMode) {
       result = await provider.updatePlan(widget.planId!, planDate: dateStr, visits: visitsPayload, notes: _notesController.text);
       if (result != null && submit) {
         // A rejected plan can't go straight to submitted - it passes through draft first
         // (clearing the rejection reason), matching CALL_PLAN_TRANSITIONS on the backend.
-        var ok = true;
         if (_status == 'rejected') {
-          ok = await provider.updateStatus(widget.planId!, 'draft');
+          final draftOk = await provider.updateStatus(widget.planId!, 'draft');
+          if (!draftOk) {
+            result = null;
+          } else {
+            _status = 'draft';
+          }
         }
-        if (ok) ok = await provider.updateStatus(widget.planId!, 'submitted');
-        if (!ok) result = null;
+        if (result != null) {
+          final submitOk = await provider.updateStatus(widget.planId!, 'submitted');
+          if (!submitOk) {
+            // The edit above (and, for a rejected plan, the draft transition) already
+            // succeeded - only resubmission failed, leaving a valid draft rather than a
+            // corrupt state. Mirrors erp-system's CreateCallPlan.jsx handleSave fix: say so
+            // specifically instead of falling through to the generic save-failed message,
+            // and stay on this screen so the rep can just tap Submit again.
+            partialFailureMessage = 'Saved as draft, but ${provider.errorMessage ?? 'resubmitting failed'}. Your edits were kept - tap Submit when ready to resubmit.';
+          }
+        }
       }
     } else {
       result = await provider.createPlan(planDate: dateStr, visits: visitsPayload, notes: _notesController.text, submit: submit);
@@ -209,6 +229,11 @@ class _CreatePlanScreenState extends State<CreatePlanScreen> {
 
     if (!mounted) return;
     setState(() => _saving = false);
+
+    if (partialFailureMessage != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(partialFailureMessage)));
+      return;
+    }
 
     if (result != null) {
       Navigator.pop(context, true);
@@ -276,9 +301,13 @@ class _CreatePlanScreenState extends State<CreatePlanScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _buildSectionTitle('Customers (${_visits.length})'),
+                    _buildSectionTitle('Customers (${_visits.length}/$_kMaxVisits)'),
                     if (!_readOnly)
-                      TextButton.icon(onPressed: _addCustomer, icon: const Icon(Icons.add), label: const Text('Add')),
+                      TextButton.icon(
+                        onPressed: _visits.length >= _kMaxVisits ? null : _addCustomer,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add'),
+                      ),
                   ],
                 ),
                 if (_visits.isEmpty)
