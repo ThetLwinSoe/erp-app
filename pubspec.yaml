@@ -3,7 +3,7 @@ description: ERP Sales Representative Mobile App
 
 publish_to: 'none'
 
-version: 1.0.4+1
+version: 1.0.5+1
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -44,7 +44,7 @@ dependencies:
   connectivity_plus: ^6.1.0
   # sqflite has no built-in web support - this backs it with IndexedDB on web (see main.dart)
   # so the app can still be exercised with `flutter run -d chrome` for testing.
-  sqflite_common_ffi_web: ^0.4.5
+  sqflite_common_ffi_web: ^1.1.1
 
   # Pull to Refresh
   pull_to_refresh: ^2.0.0

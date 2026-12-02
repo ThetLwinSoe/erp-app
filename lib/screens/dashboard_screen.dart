@@ -2,12 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../providers/auth_provider.dart';
+import '../providers/call_plan_provider.dart';
 import '../models/sale.dart';
+import '../models/call_plan.dart';
 import '../services/sales_service.dart';
 import '../config/theme.dart';
 import '../config/constants.dart';
 import '../utils/formatters.dart';
 import 'sales/create_sale_screen.dart';
+
+// Condensed version of today_plan_screen's own status styling - just colour + label, since
+// the dashboard card has no room (or need) for that screen's subtitle/action per status.
+const Map<String, Color> _kCallPlanStatusColors = {
+  'draft': Colors.grey,
+  'submitted': AppTheme.warningColor,
+  'rejected': AppTheme.errorColor,
+  'approved': Colors.blue,
+  'in_progress': AppTheme.primaryColor,
+  'completed': AppTheme.successColor,
+};
+
+const Map<String, String> _kCallPlanStatusLabels = {
+  'draft': 'Draft',
+  'submitted': 'Waiting for Approval',
+  'rejected': 'Rejected',
+  'approved': 'Approved',
+  'in_progress': 'In Progress',
+  'completed': 'Day Completed',
+};
 
 // The backend's pagination validator hard-rejects any limit above 100 (see
 // erp-system's validate.js), so this is both the practical daily-volume cap
@@ -85,6 +107,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
+    // TodayPlanScreen's own initState already fetches this (it's built alongside Dashboard
+    // whenever the Calls tab exists), so this card only needs to watch, never fetch itself.
+    final canUseCallPlan = user?.canUseCallPlan ?? false;
+    final callPlanProvider = canUseCallPlan ? context.watch<CallPlanProvider>() : null;
 
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
@@ -102,6 +128,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _buildQuickActions(user),
             const SizedBox(height: 20),
 
+            if (callPlanProvider != null) ...[
+              _buildTodayCallsCard(callPlanProvider),
+              const SizedBox(height: 20),
+            ],
+
             // Statistics Cards
             _buildStatisticsSection(),
             const SizedBox(height: 20),
@@ -111,6 +142,79 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildTodayCallsCard(CallPlanProvider callPlanProvider) {
+    final plan = callPlanProvider.todayPlan;
+
+    return InkWell(
+      onTap: widget.onViewCalls,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 2))],
+        ),
+        child: Row(
+          children: [
+            Expanded(child: _buildTodayCallsContent(callPlanProvider, plan)),
+            const Icon(Icons.chevron_right, color: AppTheme.textSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTodayCallsContent(CallPlanProvider callPlanProvider, CallPlan? plan) {
+    if (callPlanProvider.isLoadingToday && plan == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Center(child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+      );
+    }
+
+    if (plan == null) {
+      return const Text("Today's Calls", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16));
+    }
+
+    final color = _kCallPlanStatusColors[plan.status] ?? Colors.grey;
+    final label = _kCallPlanStatusLabels[plan.status] ?? plan.status;
+    final total = plan.visits.length;
+    final done = plan.doneCount;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text("Today's Calls", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+              child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+        if (total > 0) ...[
+          const SizedBox(height: 10),
+          Text('$done of $total done', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: total == 0 ? 0 : done / total,
+              minHeight: 6,
+              backgroundColor: Colors.grey.shade200,
+              valueColor: AlwaysStoppedAnimation(color),
+            ),
+          ),
+        ],
+      ],
     );
   }
 

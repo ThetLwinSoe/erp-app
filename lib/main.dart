@@ -21,7 +21,23 @@ void main() {
   // keep using the default, platform-native factory sqflite already registers itself). Needs
   // `dart run sqflite_common_ffi_web:setup` once per machine to fetch web/sqlite3.wasm and
   // web/sqflite_sw.js (see sqflite_common_ffi_web's README) before `flutter run -d chrome`
-  // will work - without it, the app still loads, but any sqflite call throws.
+  // will work - without it, the app still loads, but any sqflite call throws (surfaces to the
+  // rep as "Could not save this action - please try again" on check-in/out/skip/add-visit).
+  //
+  // On a Windows machine with only Flutter's bundled Dart on PATH (no standalone `dart.exe`),
+  // that setup command can fail two ways in a row - neither caused by this app's own code:
+  //   1. webdev locates the SDK via `where.exe dart.exe`, which finds nothing when only the
+  //      `dart.bat`/`dart` shims under <flutter>\bin are on PATH - prepend
+  //      <flutter>\bin\cache\dart-sdk\bin to PATH for the one setup command to fix this part.
+  //   2. build_runner then fails with "'dart compile' does not support build hooks, use 'dart
+  //      build' instead" (a newer Dart SDK + build_runner's AOT-precompile step disagreeing
+  //      over a hook-enabled dependency, e.g. sqlite3's native hooks, even though the actual
+  //      build target is JS). Work around it by building directly instead of via the setup
+  //      script: `cd .dart_tool/sqflite_common_ffi_web/setup/<version>` then
+  //      `dart run build_runner build -o web:build --force-jit`, then copy the resulting
+  //      `build/sqflite_sw.dart.js` to `web/sqflite_sw.js` and fetch the matching sqlite3.wasm
+  //      (see that directory's own lib/src/setup/sqlite3_wasm_version.dart for the exact
+  //      release URL) to `web/sqlite3.wasm`.
   if (kIsWeb) {
     databaseFactory = databaseFactoryFfiWeb;
   }
