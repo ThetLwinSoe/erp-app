@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'config/theme.dart';
 import 'providers/auth_provider.dart';
@@ -13,6 +16,15 @@ import 'screens/home_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // sqflite has no native web implementation - back it with IndexedDB on web (desktop/mobile
+  // keep using the default, platform-native factory sqflite already registers itself). Needs
+  // `dart run sqflite_common_ffi_web:setup` once per machine to fetch web/sqlite3.wasm and
+  // web/sqflite_sw.js (see sqflite_common_ffi_web's README) before `flutter run -d chrome`
+  // will work - without it, the app still loads, but any sqflite call throws.
+  if (kIsWeb) {
+    databaseFactory = databaseFactoryFfiWeb;
+  }
 
   // Set preferred orientations
   SystemChrome.setPreferredOrientations([

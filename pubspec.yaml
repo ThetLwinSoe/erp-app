@@ -38,6 +38,14 @@ dependencies:
   geolocator: ^13.0.2
   uuid: ^4.5.1
 
+  # Offline storage & connectivity (Call Plan Phase 3)
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+  connectivity_plus: ^6.1.0
+  # sqflite has no built-in web support - this backs it with IndexedDB on web (see main.dart)
+  # so the app can still be exercised with `flutter run -d chrome` for testing.
+  sqflite_common_ffi_web: ^0.4.5
+
   # Pull to Refresh
   pull_to_refresh: ^2.0.0
 
@@ -46,6 +54,9 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^3.0.1
   flutter_launcher_icons: ^0.13.1
+  # VM-backed sqflite implementation for testing CallPlanLocalDb under `flutter test`,
+  # without needing a real device/emulator or the web worker sqflite needs in a browser.
+  sqflite_common_ffi: ^2.3.3
 
 flutter_launcher_icons:
   android: true

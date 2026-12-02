@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/call_plan_provider.dart';
+import '../services/call_plan_local_db.dart';
 import '../config/theme.dart';
 import '../config/constants.dart';
 import '../services/version_service.dart';
@@ -116,6 +118,53 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
   }
 
+  /// Pending offline Call Plan actions (a check-in, a check-out...) live only in this
+  /// device's local queue until synced - logging out and clearing that queue would silently
+  /// lose them, so logout is hard-blocked (sync now, or stay logged in) until it's empty.
+  Future<void> _attemptLogout() async {
+    final pendingCount = await context.read<CallPlanProvider>().refreshAndGetPendingCount();
+    if (!mounted) return;
+    if (pendingCount > 0) {
+      _showPendingSyncDialog(pendingCount);
+    } else {
+      _showLogoutDialog();
+    }
+  }
+
+  void _showPendingSyncDialog(int pendingCount) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Unsynced actions'),
+        content: Text(
+          '$pendingCount action${pendingCount == 1 ? '' : 's'} (like a check-in or check-out) '
+          "${pendingCount == 1 ? "hasn't" : "haven't"} synced to the server yet. "
+          'Sync now before logging out so nothing is lost.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await context.read<CallPlanProvider>().trySync();
+              if (!mounted) return;
+              final remaining = await context.read<CallPlanProvider>().refreshAndGetPendingCount();
+              if (!mounted) return;
+              if (remaining == 0) {
+                _showLogoutDialog();
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("Still couldn't sync - check your connection and try again.")),
+                );
+              }
+            },
+            child: const Text('Sync now'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showLogoutDialog() {
     showDialog(
       context: context,
@@ -134,6 +183,10 @@ class _HomeScreenState extends State<HomeScreen> {
           TextButton(
             onPressed: () async {
               Navigator.pop(dialogContext);
+              // Reached here only once the offline queue is confirmed empty (_attemptLogout),
+              // so there's nothing left to lose by clearing the Call Plan local cache too.
+              await CallPlanLocalDb.instance.clearAll();
+              if (!mounted) return;
               await context.read<AuthProvider>().logout();
               if (mounted) {
                 Navigator.of(context).pushReplacement(
@@ -179,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             onSelected: (value) {
               if (value == 'logout') {
-                _showLogoutDialog();
+                _attemptLogout();
               }
             },
             itemBuilder: (context) => [

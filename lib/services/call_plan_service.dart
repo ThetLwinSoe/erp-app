@@ -1,25 +1,42 @@
 import 'package:dio/dio.dart';
-import 'package:uuid/uuid.dart';
 import '../models/call_plan.dart';
-import '../models/call_plan_visit.dart';
 import 'api_service.dart';
-import 'location_service.dart';
+import 'call_plan_local_db.dart';
 
 class CallPlanService {
   final ApiService _api = ApiService();
-  final LocationService _location = LocationService();
+  final CallPlanLocalDb _localDb = CallPlanLocalDb.instance;
 
+  /// Caches the raw plan JSON on success (CallPlanProvider's offline queue reads it back to
+  /// apply optimistic visit-action patches), and falls back to that same cache on a network
+  /// failure so the rep can still see - and act on - their day with no signal. CallPlanLocalDb
+  /// itself bounds every call with a timeout, so a broken local database can only ever delay
+  /// this, never hang it - the try/catches below just stop that from surfacing as an error.
   Future<ApiResponse<CallPlan?>> getTodayPlan() async {
     try {
       final response = await _api.get('/call-plans/today');
 
       if (response.statusCode == 200) {
         final data = response.data['data'];
+        if (data != null) {
+          try {
+            await _localDb.cachePlan(data as Map<String, dynamic>);
+          } catch (_) {
+            // Best-effort - a cache write failure shouldn't turn a successful fetch into
+            // an error the rep sees.
+          }
+        }
         return ApiResponse.success(data != null ? CallPlan.fromJson(data) : null);
       }
 
       return ApiResponse.error("Failed to load today's plan");
     } on DioException catch (e) {
+      try {
+        final cached = await _localDb.getLatestCachedPlan();
+        if (cached != null) return ApiResponse.success(CallPlan.fromJson(cached));
+      } catch (_) {
+        // Fall through to the network error below.
+      }
       return ApiResponse.error(_getErrorMessage(e));
     } catch (e) {
       return ApiResponse.error('An unexpected error occurred');
@@ -151,84 +168,19 @@ class CallPlanService {
     }
   }
 
-  Future<ApiResponse<CallPlanVisit>> addUnplannedVisit(
-    int planId, {
-    required int customerId,
-    String? objective,
-  }) async {
+  /// Batch replay of queued offline visit actions (Phase 3) - check-in/check-out/skip/add-visit
+  /// all go through this one endpoint now via CallPlanProvider's offline queue, instead of each
+  /// having its own direct single-action call, so every action is idempotent by clientUuid and
+  /// works the same way online or offline. See CallPlanSyncService for the queueing/retry logic.
+  Future<ApiResponse<List<Map<String, dynamic>>>> syncActions(List<Map<String, dynamic>> actions) async {
     try {
-      final response = await _api.post('/call-plans/$planId/visits', data: {
-        'customerId': customerId,
-        if (objective != null && objective.isNotEmpty) 'objective': objective,
-        'clientUuid': const Uuid().v4(),
-      });
-
-      if (response.statusCode == 201) {
-        return ApiResponse.success(CallPlanVisit.fromJson(response.data['data']), message: response.data['message']);
-      }
-
-      return ApiResponse.error('Failed to add visit');
-    } on DioException catch (e) {
-      return ApiResponse.error(_getErrorMessage(e));
-    } catch (e) {
-      return ApiResponse.error('An unexpected error occurred');
-    }
-  }
-
-  Future<ApiResponse<CallPlanVisit>> checkIn(int visitId) async {
-    try {
-      final location = await _location.getCurrentPosition();
-      final response = await _api.post('/call-plans/visits/$visitId/check-in', data: {
-        'clientTime': DateTime.now().toIso8601String(),
-        ...location.toJson(),
-      });
+      final response = await _api.post('/call-plans/sync', data: {'actions': actions});
 
       if (response.statusCode == 200) {
-        return ApiResponse.success(CallPlanVisit.fromJson(response.data['data']), message: response.data['message']);
+        return ApiResponse.success((response.data['data'] as List).cast<Map<String, dynamic>>());
       }
 
-      return ApiResponse.error('Failed to check in');
-    } on DioException catch (e) {
-      return ApiResponse.error(_getErrorMessage(e));
-    } catch (e) {
-      return ApiResponse.error('An unexpected error occurred');
-    }
-  }
-
-  Future<ApiResponse<CallPlanVisit>> checkOut(int visitId, {String? outcome, String? notes}) async {
-    try {
-      final location = await _location.getCurrentPosition();
-      final response = await _api.post('/call-plans/visits/$visitId/check-out', data: {
-        'clientTime': DateTime.now().toIso8601String(),
-        if (outcome != null && outcome.isNotEmpty) 'outcome': outcome,
-        if (notes != null && notes.isNotEmpty) 'notes': notes,
-        ...location.toJson(),
-      });
-
-      if (response.statusCode == 200) {
-        return ApiResponse.success(CallPlanVisit.fromJson(response.data['data']), message: response.data['message']);
-      }
-
-      return ApiResponse.error('Failed to check out');
-    } on DioException catch (e) {
-      return ApiResponse.error(_getErrorMessage(e));
-    } catch (e) {
-      return ApiResponse.error('An unexpected error occurred');
-    }
-  }
-
-  Future<ApiResponse<CallPlanVisit>> skipVisit(int visitId, {required String reason}) async {
-    try {
-      final response = await _api.post('/call-plans/visits/$visitId/skip', data: {
-        'reason': reason,
-        'clientTime': DateTime.now().toIso8601String(),
-      });
-
-      if (response.statusCode == 200) {
-        return ApiResponse.success(CallPlanVisit.fromJson(response.data['data']), message: response.data['message']);
-      }
-
-      return ApiResponse.error('Failed to skip visit');
+      return ApiResponse.error('Failed to sync');
     } on DioException catch (e) {
       return ApiResponse.error(_getErrorMessage(e));
     } catch (e) {

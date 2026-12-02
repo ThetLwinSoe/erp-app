@@ -1,9 +1,45 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:uuid/uuid.dart';
 import '../models/call_plan.dart';
+import '../models/customer.dart';
 import '../services/call_plan_service.dart';
+import '../services/call_plan_local_db.dart';
+import '../services/call_plan_sync_service.dart';
+import '../services/location_service.dart';
 
-class CallPlanProvider with ChangeNotifier {
+class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
   final CallPlanService _service = CallPlanService();
+  final CallPlanLocalDb _localDb = CallPlanLocalDb.instance;
+  final CallPlanSyncService _syncService = CallPlanSyncService();
+  final LocationService _location = LocationService();
+
+  CallPlanProvider() {
+    WidgetsBinding.instance.addObserver(this);
+    _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
+      final offline = results.every((r) => r == ConnectivityResult.none);
+      final wasOffline = _isOffline;
+      _isOffline = offline;
+      if (wasOffline && !offline) unawaited(trySync());
+      notifyListeners();
+    });
+    unawaited(_refreshPendingCount());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(trySync());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivitySub?.cancel();
+    super.dispose();
+  }
+
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
   CallPlan? _todayPlan;
   bool _isLoadingToday = false;
@@ -27,6 +63,10 @@ class CallPlanProvider with ChangeNotifier {
   bool _isLoadingCalendar = false;
   String? _calendarError;
 
+  // Offline queue (Phase 3).
+  int _pendingSyncCount = 0;
+  bool _isOffline = false;
+
   CallPlan? get todayPlan => _todayPlan;
   bool get isLoadingToday => _isLoadingToday;
   String? get todayError => _todayError;
@@ -43,6 +83,35 @@ class CallPlanProvider with ChangeNotifier {
   int get totalPages => _totalPages;
   int get totalItems => _totalItems;
   bool get hasNextPage => _currentPage < _totalPages;
+
+  int get pendingSyncCount => _pendingSyncCount;
+  bool get isOffline => _isOffline;
+
+  Future<void> _refreshPendingCount() async {
+    _pendingSyncCount = await _localDb.pendingActionCount();
+    notifyListeners();
+  }
+
+  /// Re-queries the queue directly rather than trusting the last-known reactive count - used
+  /// right before logout, where acting on a stale count would be the one place it matters.
+  Future<int> refreshAndGetPendingCount() async {
+    await _refreshPendingCount();
+    return _pendingSyncCount;
+  }
+
+  /// Replays the offline queue against the server. Safe to call opportunistically (app
+  /// resume, connectivity regained, right after an action is queued, pull-to-refresh,
+  /// "Sync now") - CallPlanSyncService itself ignores a call that's already in flight.
+  Future<SyncOutcome> trySync() async {
+    final outcome = await _syncService.trySync();
+    await _refreshPendingCount();
+    if (outcome.anythingSynced && _todayPlan != null) {
+      // Reconcile with server truth now that something actually changed - matches the
+      // existing re-fetch-after-mutation pattern used everywhere else in this provider.
+      await fetchTodayPlan();
+    }
+    return outcome;
+  }
 
   Future<void> fetchTodayPlan() async {
     _isLoadingToday = true;
@@ -219,60 +288,183 @@ class CallPlanProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> addUnplannedVisit(int planId, {required int customerId, String? objective}) async {
-    _errorMessage = null;
-    final result = await _service.addUnplannedVisit(planId, customerId: customerId, objective: objective);
+  /// Reads back the day's plan exactly as last cached (see CallPlanService.getTodayPlan),
+  /// applies [patch] to the matching visit (or appends a new one for an unplanned-visit
+  /// patch, see [addUnplannedVisit]), and re-derives _todayPlan from the result - the same
+  /// JSON shape the backend itself returns, so no separate mutable model is needed. A no-op
+  /// if nothing is cached yet (shouldn't happen in practice: todayPlan is always fetched,
+  /// and therefore cached, before the rep can reach a visit action).
+  /// Best-effort: the queued action (see _queueAndSync) is what must not be lost, not this
+  /// preview of it. If the local cache can't be read/written for any reason, the UI simply
+  /// doesn't update instantly - fetchTodayPlan()'s next successful call reconciles it anyway.
+  Future<void> _applyOptimisticVisitPatch(int visitId, Map<String, dynamic> patch) async {
+    try {
+      final cached = await _localDb.getLatestCachedPlan();
+      if (cached == null) return;
 
-    if (result.success) {
-      await fetchTodayPlan();
-      return true;
-    } else {
-      _errorMessage = result.message;
+      final visits = (cached['visits'] as List).cast<Map<String, dynamic>>();
+      final index = visits.indexWhere((v) => v['id'] == visitId);
+      if (index == -1) return;
+
+      final updatedVisits = [...visits];
+      updatedVisits[index] = {...visits[index], ...patch};
+      final updatedPlan = {...cached, 'visits': updatedVisits};
+
+      await _localDb.cachePlan(updatedPlan);
+      _todayPlan = CallPlan.fromJson(updatedPlan);
+    } catch (_) {
+      // See doc comment above.
+    }
+  }
+
+  Future<void> _appendOptimisticVisit(Customer customer, String? objective, String placeholderStatus) async {
+    try {
+      await _doAppendOptimisticVisit(customer, objective, placeholderStatus);
+    } catch (_) {
+      // See _applyOptimisticVisitPatch's doc comment.
+    }
+  }
+
+  Future<void> _doAppendOptimisticVisit(Customer customer, String? objective, String placeholderStatus) async {
+    final cached = await _localDb.getLatestCachedPlan();
+    if (cached == null) return;
+
+    final visits = (cached['visits'] as List).cast<Map<String, dynamic>>();
+    final nextSequence = visits.isEmpty ? 1 : (visits.map((v) => v['sequence'] as int? ?? 0).reduce((a, b) => a > b ? a : b) + 1);
+
+    final placeholder = {
+      // Negative id: clearly not a real server id, and never collides with one - replaced
+      // wholesale once the real add_visit syncs and fetchTodayPlan() re-fetches.
+      'id': -DateTime.now().millisecondsSinceEpoch,
+      'callPlanId': cached['id'],
+      'customerId': customer.id,
+      'sequence': nextSequence,
+      'plannedTime': null,
+      'objective': objective,
+      'isUnplanned': true,
+      'status': placeholderStatus,
+      'customer': {
+        'id': customer.id,
+        'name': customer.name,
+        'customerCode': customer.customerCode,
+        'phone': customer.phone,
+        'address': customer.address,
+        'city': customer.city,
+      },
+    };
+
+    final updatedPlan = {
+      ...cached,
+      'visits': [...visits, placeholder],
+    };
+
+    await _localDb.cachePlan(updatedPlan);
+    _todayPlan = CallPlan.fromJson(updatedPlan);
+  }
+
+  /// Unlike the optimistic cache patch, this one really must not silently fail - it's the
+  /// queued action itself, the only record of what the rep just did until it syncs. A local
+  /// storage failure here is surfaced as a real error rather than swallowed.
+  Future<bool> _queueAndSync({
+    required String type,
+    int? visitId,
+    required int callPlanId,
+    required Map<String, dynamic> payload,
+  }) async {
+    try {
+      await _localDb.enqueueAction(PendingAction(
+        clientUuid: const Uuid().v4(),
+        type: type,
+        visitId: visitId,
+        callPlanId: callPlanId,
+        payload: payload,
+        createdAt: DateTime.now(),
+      ));
+    } catch (_) {
+      _errorMessage = 'Could not save this action - please try again';
       notifyListeners();
       return false;
     }
+    await _refreshPendingCount();
+    unawaited(trySync());
+    return true;
+  }
+
+  Future<bool> addUnplannedVisit(int planId, {required Customer customer, String? objective}) async {
+    _errorMessage = null;
+    if (_todayPlan == null) return false;
+
+    await _appendOptimisticVisit(customer, objective, 'planned');
+    notifyListeners();
+
+    return _queueAndSync(
+      type: 'add_visit',
+      callPlanId: planId,
+      payload: {'customerId': customer.id, if (objective != null && objective.isNotEmpty) 'objective': objective},
+    );
   }
 
   Future<bool> checkIn(int visitId) async {
     _errorMessage = null;
-    final result = await _service.checkIn(visitId);
+    if (_todayPlan == null) return false;
 
-    if (result.success) {
-      await fetchTodayPlan();
-      return true;
-    } else {
-      _errorMessage = result.message;
-      notifyListeners();
-      return false;
-    }
+    final location = await _location.getCurrentPosition();
+    final clientTime = DateTime.now().toIso8601String();
+
+    await _applyOptimisticVisitPatch(visitId, {'status': 'checked_in', 'checkInAt': clientTime});
+    notifyListeners();
+
+    return _queueAndSync(
+      type: 'check_in',
+      visitId: visitId,
+      callPlanId: _todayPlan!.id,
+      payload: {'clientTime': clientTime, ...location.toJson()},
+    );
   }
 
   Future<bool> checkOut(int visitId, {String? outcome, String? notes}) async {
     _errorMessage = null;
-    final result = await _service.checkOut(visitId, outcome: outcome, notes: notes);
+    if (_todayPlan == null) return false;
 
-    if (result.success) {
-      await fetchTodayPlan();
-      return true;
-    } else {
-      _errorMessage = result.message;
-      notifyListeners();
-      return false;
-    }
+    final location = await _location.getCurrentPosition();
+    final clientTime = DateTime.now().toIso8601String();
+
+    await _applyOptimisticVisitPatch(visitId, {
+      'status': 'completed',
+      'checkOutAt': clientTime,
+      if (outcome != null && outcome.isNotEmpty) 'outcome': outcome,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    notifyListeners();
+
+    return _queueAndSync(
+      type: 'check_out',
+      visitId: visitId,
+      callPlanId: _todayPlan!.id,
+      payload: {
+        'clientTime': clientTime,
+        if (outcome != null && outcome.isNotEmpty) 'outcome': outcome,
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
+        ...location.toJson(),
+      },
+    );
   }
 
   Future<bool> skipVisit(int visitId, {required String reason}) async {
     _errorMessage = null;
-    final result = await _service.skipVisit(visitId, reason: reason);
+    if (_todayPlan == null) return false;
 
-    if (result.success) {
-      await fetchTodayPlan();
-      return true;
-    } else {
-      _errorMessage = result.message;
-      notifyListeners();
-      return false;
-    }
+    final clientTime = DateTime.now().toIso8601String();
+
+    await _applyOptimisticVisitPatch(visitId, {'status': 'skipped', 'skipReason': reason});
+    notifyListeners();
+
+    return _queueAndSync(
+      type: 'skip',
+      visitId: visitId,
+      callPlanId: _todayPlan!.id,
+      payload: {'clientTime': clientTime, 'reason': reason},
+    );
   }
 
   void clearSelectedPlan() {

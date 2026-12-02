@@ -30,7 +30,13 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
   @override
   void didUpdateWidget(covariant TodayPlanScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isActive && !oldWidget.isActive) _load();
+    // Deferred to the next frame, same as initState below - this fires while the tab-switch's
+    // own build/update pass is still in progress, and fetchTodayPlan()'s first notifyListeners()
+    // (marking itself loading) would otherwise throw "setState() called during build" and abort
+    // before ever reaching the actual fetch, leaving the screen stuck on its loading spinner.
+    if (widget.isActive && !oldWidget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
   }
 
   Future<void> _load() => context.read<CallPlanProvider>().fetchTodayPlan();
@@ -101,7 +107,7 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
       builder: (context) => _AddUnplannedVisitSheet(
         onSelect: (customer) async {
           Navigator.pop(context);
-          final ok = await context.read<CallPlanProvider>().addUnplannedVisit(planId, customerId: customer.id);
+          final ok = await context.read<CallPlanProvider>().addUnplannedVisit(planId, customer: customer);
           if (!mounted) return;
           if (!ok) _showError();
         },
@@ -127,7 +133,7 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
 
           return RefreshIndicator(
             onRefresh: _load,
-            child: plan == null ? _buildEmptyState() : _buildPlan(plan, isSaleRep),
+            child: plan == null ? _buildEmptyState() : _buildPlan(plan, isSaleRep, provider),
           );
         },
       ),
@@ -167,11 +173,12 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
     );
   }
 
-  Widget _buildPlan(CallPlan plan, bool isSaleRep) {
+  Widget _buildPlan(CallPlan plan, bool isSaleRep, CallPlanProvider provider) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
+        if (provider.isOffline) _buildOfflineBanner() else if (provider.pendingSyncCount > 0) _buildSyncBanner(provider.pendingSyncCount),
         _buildStatusBanner(plan),
         const SizedBox(height: 16),
         if (plan.isExecutable) ...[
@@ -203,6 +210,55 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
         ],
         const SizedBox(height: 80),
       ],
+    );
+  }
+
+  Widget _buildOfflineBanner() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: AppTheme.textSecondary.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+      child: const Row(
+        children: [
+          Icon(Icons.cloud_off, size: 16, color: AppTheme.textSecondary),
+          SizedBox(width: 8),
+          Expanded(child: Text("You're offline — actions will sync when you're back online", style: TextStyle(fontSize: 12, color: AppTheme.textSecondary))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _retrySync() async {
+    final outcome = await context.read<CallPlanProvider>().trySync();
+    if (!mounted) return;
+    if (outcome.failureMessages.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(outcome.failureMessages.join('\n'))));
+    }
+  }
+
+  Widget _buildSyncBanner(int pendingCount) {
+    return InkWell(
+      onTap: _retrySync,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(color: AppTheme.warningColor.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+        child: Row(
+          children: [
+            const Icon(Icons.cloud_upload_outlined, size: 16, color: AppTheme.warningColor),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '$pendingCount action${pendingCount == 1 ? '' : 's'} pending sync — tap to retry',
+                style: const TextStyle(fontSize: 12, color: AppTheme.warningColor, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
