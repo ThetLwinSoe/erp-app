@@ -146,8 +146,17 @@ class _HomeScreenState extends State<HomeScreen> {
           TextButton(
             onPressed: () async {
               Navigator.pop(dialogContext);
-              await context.read<CallPlanProvider>().trySync();
+              final outcome = await context.read<CallPlanProvider>().trySync();
               if (!mounted) return;
+              if (outcome.failureMessages.isNotEmpty) {
+                // A permanent rejection, not just "still unsynced" - the rep needs to see
+                // this before deciding whether to log out, so stop short of the logout
+                // dialog rather than treating the now-empty queue as safely drained.
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(outcome.failureMessages.join('\n'))),
+                );
+                return;
+              }
               final remaining = await context.read<CallPlanProvider>().refreshAndGetPendingCount();
               if (!mounted) return;
               if (remaining == 0) {

@@ -17,6 +17,7 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
 
   CallPlanProvider() {
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_seedConnectivity());
     _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
       final offline = results.every((r) => r == ConnectivityResult.none);
       final wasOffline = _isOffline;
@@ -25,6 +26,15 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
       notifyListeners();
     });
     unawaited(_refreshPendingCount());
+  }
+
+  // onConnectivityChanged (connectivity_plus 6.1.5) only emits on a change, not the state at
+  // subscribe time - without this, a cold launch already offline would show the "online"
+  // banner state until connectivity actually flips once.
+  Future<void> _seedConnectivity() async {
+    final results = await Connectivity().checkConnectivity();
+    _isOffline = results.every((r) => r == ConnectivityResult.none);
+    notifyListeners();
   }
 
   @override
@@ -105,9 +115,10 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
   Future<SyncOutcome> trySync() async {
     final outcome = await _syncService.trySync();
     await _refreshPendingCount();
-    if (outcome.anythingSynced && _todayPlan != null) {
-      // Reconcile with server truth now that something actually changed - matches the
-      // existing re-fetch-after-mutation pattern used everywhere else in this provider.
+    if ((outcome.anythingSynced || outcome.hasFailures) && _todayPlan != null) {
+      // Reconcile with server truth now that something actually changed, or a queued
+      // action was permanently rejected and its optimistic patch needs reverting - matches
+      // the existing re-fetch-after-mutation pattern used everywhere else in this provider.
       await fetchTodayPlan();
     }
     return outcome;

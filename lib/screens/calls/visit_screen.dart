@@ -44,8 +44,10 @@ class _VisitScreenState extends State<VisitScreen> {
     });
   }
 
-  // The provider re-fetches the whole today's plan after every action (Phase 2 is online-only,
-  // no local optimistic cache) - pull this visit's fresh copy back out of it.
+  // The provider applies an optimistic patch to today's plan immediately and queues the
+  // action for background sync (Phase 3) - pull this visit's fresh copy back out of it,
+  // whether that's still the optimistic version or, once a sync has reconciled it, real
+  // server truth.
   void _refreshFromProvider() {
     final plan = context.read<CallPlanProvider>().todayPlan;
     if (plan == null) return;

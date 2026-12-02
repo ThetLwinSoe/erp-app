@@ -1,8 +1,15 @@
 import 'call_plan_local_db.dart';
 import 'call_plan_service.dart';
 
+/// The backend's fixed fallback message for a non-operational sync error (see
+/// CallPlansService.processSyncActions) - unlike a fail()-thrown rejection's own specific
+/// message (e.g. "already checked in"), this one can be transient (a DB hiccup, a race),
+/// and it's the only signal the API gives the client to tell the two apart.
+const _kTransientFailureMessage = 'This action could not be processed';
+
 /// One action's outcome from a sync batch, as the caller needs it: whether it's worth
-/// re-fetching the plan (something actually changed server-side) and any message to surface.
+/// re-fetching the plan (something actually changed server-side, or a queued action was
+/// permanently rejected and its optimistic patch needs reconciling) and any message to surface.
 class SyncOutcome {
   final int syncedCount;
   final List<String> failureMessages;
@@ -11,6 +18,7 @@ class SyncOutcome {
   const SyncOutcome({this.syncedCount = 0, this.failureMessages = const [], this.networkError = false});
 
   bool get anythingSynced => syncedCount > 0;
+  bool get hasFailures => failureMessages.isNotEmpty;
 }
 
 /// Replays queued offline actions against POST /call-plans/sync, in order, idempotent by each
@@ -56,11 +64,19 @@ class CallPlanSyncService {
           await _db.removeAction(clientUuid);
           syncedCount++;
         } else {
-          // A rejection from the server is permanent (e.g. the visit was changed from
-          // another session in between) - retrying it forever would never succeed, so drop
-          // it from the queue and surface it instead of silently retrying every sync.
           final message = actionResult['message'] as String? ?? 'Sync failed';
           await _db.markAttempt(clientUuid, message);
+
+          if (message == _kTransientFailureMessage) {
+            // The backend couldn't tell us why (a non-operational error) - may be transient,
+            // so keep it queued for the next trigger (app resume, connectivity regained,
+            // pull-to-refresh) instead of silently dropping a real pending action.
+            continue;
+          }
+
+          // A fail()-thrown rejection carries its own specific, intentional message (e.g.
+          // "already checked in") and is permanent - retrying it forever would never
+          // succeed, so drop it from the queue and surface it instead.
           await _db.removeAction(clientUuid);
           failures.add(message);
         }
