@@ -7,6 +7,13 @@ import 'call_plan_service.dart';
 /// and it's the only signal the API gives the client to tell the two apart.
 const _kTransientFailureMessage = 'This action could not be processed';
 
+/// Ceiling on retries for a rejection that keeps matching [_kTransientFailureMessage] - if the
+/// underlying cause isn't actually transient (a deterministic bug the backend's catch-all
+/// happens to also stringify this way), retrying it forever would otherwise leave it "pending"
+/// indefinitely with no visible explanation. Once hit, the action is dropped and surfaced like
+/// any other permanent rejection instead of kept queued.
+const _kMaxTransientAttempts = 5;
+
 /// One action's outcome from a sync batch, as the caller needs it: whether it's worth
 /// re-fetching the plan (something actually changed server-side, or a queued action was
 /// permanently rejected and its optimistic patch needs reconciling) and any message to surface.
@@ -55,6 +62,10 @@ class CallPlanSyncService {
         return const SyncOutcome(networkError: true);
       }
 
+      // So the transient-retry ceiling below can read each action's attempt count as it stood
+      // *before* this batch's markAttempt calls increment it.
+      final actionsByUuid = {for (final a in actions) a.clientUuid: a};
+
       var syncedCount = 0;
       final failures = <String>[];
 
@@ -63,23 +74,33 @@ class CallPlanSyncService {
         if (actionResult['ok'] == true) {
           await _db.removeAction(clientUuid);
           syncedCount++;
-        } else {
-          final message = actionResult['message'] as String? ?? 'Sync failed';
-          await _db.markAttempt(clientUuid, message);
+          continue;
+        }
 
-          if (message == _kTransientFailureMessage) {
+        final message = actionResult['message'] as String? ?? 'Sync failed';
+        await _db.markAttempt(clientUuid, message);
+
+        if (message == _kTransientFailureMessage) {
+          final attemptsSoFar = (actionsByUuid[clientUuid]?.attempts ?? 0) + 1;
+          if (attemptsSoFar < _kMaxTransientAttempts) {
             // The backend couldn't tell us why (a non-operational error) - may be transient,
             // so keep it queued for the next trigger (app resume, connectivity regained,
             // pull-to-refresh) instead of silently dropping a real pending action.
             continue;
           }
-
-          // A fail()-thrown rejection carries its own specific, intentional message (e.g.
-          // "already checked in") and is permanent - retrying it forever would never
-          // succeed, so drop it from the queue and surface it instead.
+          // Kept failing the same way for $_kMaxTransientAttempts attempts straight - not
+          // actually transient, so stop retrying forever and surface it like a permanent
+          // rejection instead of leaving it invisibly "pending".
           await _db.removeAction(clientUuid);
-          failures.add(message);
+          failures.add('This action kept failing and was given up on: $message');
+          continue;
         }
+
+        // A fail()-thrown rejection carries its own specific, intentional message (e.g.
+        // "already checked in") and is permanent - retrying it forever would never
+        // succeed, so drop it from the queue and surface it instead.
+        await _db.removeAction(clientUuid);
+        failures.add(message);
       }
 
       return SyncOutcome(syncedCount: syncedCount, failureMessages: failures);

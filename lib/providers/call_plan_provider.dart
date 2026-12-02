@@ -76,6 +76,7 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
   // Offline queue (Phase 3).
   int _pendingSyncCount = 0;
   bool _isOffline = false;
+  String? _lastSyncError;
 
   CallPlan? get todayPlan => _todayPlan;
   bool get isLoadingToday => _isLoadingToday;
@@ -97,6 +98,19 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
   int get pendingSyncCount => _pendingSyncCount;
   bool get isOffline => _isOffline;
 
+  /// Set from the most recent trySync() batch that had a permanent (or given-up-on) rejection
+  /// in it, regardless of which trigger ran it - including the automatic ones (right after
+  /// queuing an action, connectivity regained, app resume) that have no screen awaiting their
+  /// result and would otherwise surface nothing. Left in place across a no-op/network-error
+  /// batch so it isn't silently wiped before the rep has seen or dismissed it; cleared once a
+  /// batch actually completes with something synced and no failures.
+  String? get lastSyncError => _lastSyncError;
+
+  void dismissSyncError() {
+    _lastSyncError = null;
+    notifyListeners();
+  }
+
   Future<void> _refreshPendingCount() async {
     _pendingSyncCount = await _localDb.pendingActionCount();
     notifyListeners();
@@ -114,6 +128,11 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
   /// "Sync now") - CallPlanSyncService itself ignores a call that's already in flight.
   Future<SyncOutcome> trySync() async {
     final outcome = await _syncService.trySync();
+    if (outcome.hasFailures) {
+      _lastSyncError = outcome.failureMessages.join('\n');
+    } else if (outcome.anythingSynced) {
+      _lastSyncError = null;
+    }
     await _refreshPendingCount();
     if ((outcome.anythingSynced || outcome.hasFailures) && _todayPlan != null) {
       // Reconcile with server truth now that something actually changed, or a queued

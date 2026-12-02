@@ -178,6 +178,7 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
+        if (provider.lastSyncError != null) _buildSyncErrorBanner(provider),
         if (provider.isOffline) _buildOfflineBanner() else if (provider.pendingSyncCount > 0) _buildSyncBanner(provider.pendingSyncCount),
         _buildStatusBanner(plan),
         const SizedBox(height: 16),
@@ -224,6 +225,39 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
           Icon(Icons.cloud_off, size: 16, color: AppTheme.textSecondary),
           SizedBox(width: 8),
           Expanded(child: Text("You're offline — actions will sync when you're back online", style: TextStyle(fontSize: 12, color: AppTheme.textSecondary))),
+        ],
+      ),
+    );
+  }
+
+  // Surfaces a permanent (or given-up-on) rejection from a trigger that has no screen awaiting
+  // its result directly (right after queuing an action, connectivity regained, app resume) -
+  // see CallPlanProvider.lastSyncError. Dismissible since, unlike the banners below, nothing
+  // else clears this one once the rep has seen it.
+  Widget _buildSyncErrorBanner(CallPlanProvider provider) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: AppTheme.errorColor.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline, size: 16, color: AppTheme.errorColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              provider.lastSyncError!,
+              style: const TextStyle(fontSize: 12, color: AppTheme.errorColor, fontWeight: FontWeight.w600),
+            ),
+          ),
+          InkWell(
+            onTap: provider.dismissSyncError,
+            child: const Padding(
+              padding: EdgeInsets.only(left: 8),
+              child: Icon(Icons.close, size: 16, color: AppTheme.errorColor),
+            ),
+          ),
         ],
       ),
     );
