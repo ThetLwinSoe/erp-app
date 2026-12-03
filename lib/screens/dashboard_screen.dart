@@ -178,6 +178,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     if (plan == null) {
+      if (callPlanProvider.todayError != null) {
+        return const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text("Today's Calls", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(Icons.error_outline, size: 14, color: AppTheme.errorColor),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    "Couldn't load — tap to retry",
+                    style: TextStyle(color: AppTheme.errorColor, fontSize: 12),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      }
       return const Text("Today's Calls", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16));
     }
 
