@@ -179,28 +179,6 @@ class SalesProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> deleteSale(int id) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-
-    final result = await _salesService.deleteSale(id);
-
-    _isLoading = false;
-    if (result.success) {
-      _sales.removeWhere((s) => s.id == id);
-      if (_selectedSale?.id == id) {
-        _selectedSale = null;
-      }
-      notifyListeners();
-      return true;
-    } else {
-      _errorMessage = result.message;
-      notifyListeners();
-      return false;
-    }
-  }
-
   void clearSelectedSale() {
     _selectedSale = null;
     notifyListeners();
