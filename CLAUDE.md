@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Flutter mobile app for Sales Representatives to perform sales operations against a separate ERP System backend (not in this repo). Sale Reps have restricted access: only their own sales, read-only customers/products, no purchases/inventory.
 
+Test every new changes/fixs using chrome dev-tools mcp
+
 ## Commands
 
 ```bash

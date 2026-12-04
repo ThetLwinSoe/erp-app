@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../providers/sales_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../config/theme.dart';
 import '../../config/constants.dart';
 import '../../models/sale.dart';
@@ -79,6 +80,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // A Sale Rep with Call Plan access can only take orders from a checked-in visit, so
+    // the free-form create entry points here (FAB, empty-state button) are hidden for
+    // them - "Take Order" from a visit in the Calls tab is their only path.
+    final restricted = context.watch<AuthProvider>().user?.restrictedToCallPlanOrders ?? false;
+
     return Scaffold(
       body: Column(
         children: [
@@ -123,16 +129,23 @@ class _SalesListScreenState extends State<SalesListScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const CreateSaleScreen()),
-                            );
-                          },
-                          icon: const Icon(Icons.add),
-                          label: const Text('Create Sale'),
-                        ),
+                        if (!restricted)
+                          ElevatedButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const CreateSaleScreen()),
+                              );
+                            },
+                            icon: const Icon(Icons.add),
+                            label: const Text('Create Sale'),
+                          )
+                        else
+                          const Text(
+                            'Check in to a customer on your call plan to create an order.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                          ),
                       ],
                     ),
                   );
@@ -162,21 +175,23 @@ class _SalesListScreenState extends State<SalesListScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          final result = await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const CreateSaleScreen()),
-          );
-          if (!mounted || result != true) return;
-          // this.context, not the bare `context` parameter of build() that
-          // this closure captures - the analyzer only ties `mounted` to the
-          // State's own context getter, not build()'s same-named parameter,
-          // even though they're the same object at runtime.
-          this.context.read<SalesProvider>().refreshSales();
-        },
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: restricted
+          ? null
+          : FloatingActionButton(
+              onPressed: () async {
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CreateSaleScreen()),
+                );
+                if (!mounted || result != true) return;
+                // this.context, not the bare `context` parameter of build() that
+                // this closure captures - the analyzer only ties `mounted` to the
+                // State's own context getter, not build()'s same-named parameter,
+                // even though they're the same object at runtime.
+                this.context.read<SalesProvider>().refreshSales();
+              },
+              child: const Icon(Icons.add),
+            ),
     );
   }
 

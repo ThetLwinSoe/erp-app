@@ -10,7 +10,12 @@ import '../../models/sale.dart';
 import '../../utils/formatters.dart';
 
 class CreateSaleScreen extends StatefulWidget {
-  const CreateSaleScreen({super.key});
+  // Set when opened from a Call Plan visit's "Take Order" button (Phase 2): the customer is
+  // locked to the visit's own customer and the resulting sale is linked back to the visit.
+  final int? visitId;
+  final Customer? initialCustomer;
+
+  const CreateSaleScreen({super.key, this.visitId, this.initialCustomer});
 
   @override
   State<CreateSaleScreen> createState() => _CreateSaleScreenState();
@@ -26,11 +31,16 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
   final List<_CartItem> _cartItems = [];
   bool _isSubmitting = false;
 
+  bool get _customerLocked => widget.visitId != null;
+
   @override
   void initState() {
     super.initState();
+    _selectedCustomer = widget.initialCustomer;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<CustomerProvider>().fetchCustomers(refresh: true);
+      if (!_customerLocked) {
+        context.read<CustomerProvider>().fetchCustomers(refresh: true);
+      }
       context.read<ProductProvider>().fetchProducts(refresh: true);
     });
   }
@@ -50,6 +60,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
   double get _total => _subtotal - _orderDiscountAmount + _tax;
 
   void _selectCustomer() {
+    if (_customerLocked) return;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -231,6 +242,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                 discountPercent: item.discountPercent,
               ))
           .toList(),
+      callPlanVisitId: widget.visitId,
     );
 
     final sale = await context.read<SalesProvider>().createSale(request);
@@ -256,7 +268,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Create Sale'),
+        title: Text(widget.visitId != null ? 'Take Order' : 'Create Sale'),
       ),
       body: Form(
         key: _formKey,
@@ -389,7 +401,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                       style: TextStyle(color: AppTheme.textSecondary),
                     ),
             ),
-            const Icon(Icons.chevron_right, color: AppTheme.textSecondary),
+            Icon(_customerLocked ? Icons.lock_outline : Icons.chevron_right, color: AppTheme.textSecondary),
           ],
         ),
       ),
