@@ -439,7 +439,11 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     if (_todayPlan == null) return false;
 
     final location = await _location.getCurrentPosition();
-    final clientTime = DateTime.now().toIso8601String();
+    // .toUtc() matters here: a bare (no offset/'Z') ISO string is what the backend's
+    // assertClientTimeValid misparses as being in ITS OWN host timezone (UTC in production),
+    // not the device's - for any rep east of Greenwich that reads as hours in the future and
+    // gets permanently rejected ("clientTime cannot be in the future"), every single time.
+    final clientTime = DateTime.now().toUtc().toIso8601String();
 
     await _applyOptimisticVisitPatch(visitId, {'status': 'checked_in', 'checkInAt': clientTime});
     notifyListeners();
@@ -457,7 +461,11 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     if (_todayPlan == null) return false;
 
     final location = await _location.getCurrentPosition();
-    final clientTime = DateTime.now().toIso8601String();
+    // .toUtc() matters here: a bare (no offset/'Z') ISO string is what the backend's
+    // assertClientTimeValid misparses as being in ITS OWN host timezone (UTC in production),
+    // not the device's - for any rep east of Greenwich that reads as hours in the future and
+    // gets permanently rejected ("clientTime cannot be in the future"), every single time.
+    final clientTime = DateTime.now().toUtc().toIso8601String();
 
     await _applyOptimisticVisitPatch(visitId, {
       'status': 'completed',
@@ -484,7 +492,11 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     _errorMessage = null;
     if (_todayPlan == null) return false;
 
-    final clientTime = DateTime.now().toIso8601String();
+    // .toUtc() matters here: a bare (no offset/'Z') ISO string is what the backend's
+    // assertClientTimeValid misparses as being in ITS OWN host timezone (UTC in production),
+    // not the device's - for any rep east of Greenwich that reads as hours in the future and
+    // gets permanently rejected ("clientTime cannot be in the future"), every single time.
+    final clientTime = DateTime.now().toUtc().toIso8601String();
 
     await _applyOptimisticVisitPatch(visitId, {'status': 'skipped', 'skipReason': reason});
     notifyListeners();
