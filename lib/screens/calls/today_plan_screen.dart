@@ -541,18 +541,22 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
   }
 
   (Color, IconData, String) _visitStatusStyle(CallPlanVisit visit) {
-    if (visit.isCompleted)
+    if (visit.isCompleted) {
       return (
         AppTheme.successColor,
         Icons.check_circle,
         VisitOutcomeLabels.label(visit.outcome)
       );
-    if (visit.isCheckedIn)
+    }
+    if (visit.isCheckedIn) {
       return (AppTheme.primaryColor, Icons.my_location, 'Checked In');
-    if (visit.isSkipped)
+    }
+    if (visit.isSkipped) {
       return (AppTheme.warningColor, Icons.skip_next, 'Skipped');
-    if (visit.isMissed)
+    }
+    if (visit.isMissed) {
       return (AppTheme.errorColor, Icons.error_outline, 'Missed');
+    }
     return (AppTheme.textSecondary, Icons.radio_button_unchecked, 'Planned');
   }
 }
