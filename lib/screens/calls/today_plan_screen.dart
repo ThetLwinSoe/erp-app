@@ -42,33 +42,43 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
   Future<void> _load() => context.read<CallPlanProvider>().fetchTodayPlan();
 
   void _openPlanList() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanListScreen())).then((_) => _load());
+    Navigator.push(
+            context, MaterialPageRoute(builder: (_) => const PlanListScreen()))
+        .then((_) => _load());
   }
 
   void _openVisit(CallPlanVisit visit, int planId) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => VisitScreen(visit: visit, planId: planId)),
+      MaterialPageRoute(
+          builder: (_) => VisitScreen(visit: visit, planId: planId)),
     ).then((_) => _load());
   }
 
   void _createPlan() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatePlanScreen())).then((result) {
+    Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const CreatePlanScreen()))
+        .then((result) {
       if (result == true) _load();
     });
   }
 
   void _editPlan(int planId) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => CreatePlanScreen(planId: planId))).then((result) {
+    Navigator.push(context,
+            MaterialPageRoute(builder: (_) => CreatePlanScreen(planId: planId)))
+        .then((result) {
       if (result == true) _load();
     });
   }
 
   Future<void> _submitPlan(int planId) async {
-    final ok = await context.read<CallPlanProvider>().updateStatus(planId, 'submitted');
+    final ok = await context
+        .read<CallPlanProvider>()
+        .updateStatus(planId, 'submitted');
     if (!mounted) return;
     if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Plan submitted for approval')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Plan submitted for approval')));
     } else {
       _showError();
     }
@@ -79,35 +89,46 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('End day?'),
-        content: const Text('Any open check-in will be checked out automatically, and any remaining planned visit will be marked missed.'),
+        content: const Text(
+            'Any open check-in will be checked out automatically, and any remaining planned visit will be marked missed.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('End Day')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('End Day')),
         ],
       ),
     );
     if (confirm != true) return;
     if (!mounted) return;
 
-    final ok = await context.read<CallPlanProvider>().updateStatus(planId, 'completed');
+    final ok = await context
+        .read<CallPlanProvider>()
+        .updateStatus(planId, 'completed');
     if (!mounted) return;
     if (!ok) _showError();
   }
 
   void _showError() {
     final error = context.read<CallPlanProvider>().errorMessage;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error ?? 'Something went wrong')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(error ?? 'Something went wrong')));
   }
 
   void _addUnplannedVisit(int planId) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) => _AddUnplannedVisitSheet(
         onSelect: (customer) async {
           Navigator.pop(context);
-          final ok = await context.read<CallPlanProvider>().addUnplannedVisit(planId, customer: customer);
+          final ok = await context
+              .read<CallPlanProvider>()
+              .addUnplannedVisit(planId, customer: customer);
           if (!mounted) return;
           if (!ok) _showError();
         },
@@ -133,7 +154,9 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
 
           return RefreshIndicator(
             onRefresh: _load,
-            child: plan == null ? _buildEmptyState() : _buildPlan(plan, isSaleRep, provider),
+            child: plan == null
+                ? _buildEmptyState()
+                : _buildPlan(plan, isSaleRep, provider),
           );
         },
       ),
@@ -160,11 +183,17 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.event_busy, size: 64, color: AppTheme.textSecondary),
+                const Icon(Icons.event_busy,
+                    size: 64, color: AppTheme.textSecondary),
                 const SizedBox(height: 16),
-                const Text('No plan for today', style: TextStyle(fontSize: 18, color: AppTheme.textSecondary)),
+                const Text('No plan for today',
+                    style:
+                        TextStyle(fontSize: 18, color: AppTheme.textSecondary)),
                 const SizedBox(height: 16),
-                ElevatedButton.icon(onPressed: _createPlan, icon: const Icon(Icons.add), label: const Text('Create a Plan')),
+                ElevatedButton.icon(
+                    onPressed: _createPlan,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Create a Plan')),
               ],
             ),
           ),
@@ -179,7 +208,10 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         if (provider.lastSyncError != null) _buildSyncErrorBanner(provider),
-        if (provider.isOffline) _buildOfflineBanner() else if (provider.pendingSyncCount > 0) _buildSyncBanner(provider.pendingSyncCount),
+        if (provider.isOffline)
+          _buildOfflineBanner()
+        else if (provider.pendingSyncCount > 0)
+          _buildSyncBanner(provider.pendingSyncCount),
         _buildStatusBanner(plan),
         const SizedBox(height: 16),
         if (plan.isExecutable) ...[
@@ -193,7 +225,8 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
             onPressed: () => _addUnplannedVisit(plan.id),
             icon: const Icon(Icons.add_location_alt_outlined),
             label: const Text('Add Unplanned Visit'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 48)),
+            style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48)),
           ),
         ],
         if (plan.isInProgress) ...[
@@ -204,8 +237,10 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
             child: ElevatedButton.icon(
               onPressed: () => _endDay(plan.id),
               icon: const Icon(Icons.flag_outlined),
-              label: const Text('End Day', style: TextStyle(fontWeight: FontWeight.w600)),
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.textPrimary),
+              label: const Text('End Day',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.textPrimary),
             ),
           ),
         ],
@@ -219,12 +254,18 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: AppTheme.textSecondary.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(
+          color: AppTheme.textSecondary.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(8)),
       child: const Row(
         children: [
           Icon(Icons.cloud_off, size: 16, color: AppTheme.textSecondary),
           SizedBox(width: 8),
-          Expanded(child: Text("You're offline — actions will sync when you're back online", style: TextStyle(fontSize: 12, color: AppTheme.textSecondary))),
+          Expanded(
+              child: Text(
+                  "You're offline — actions will sync when you're back online",
+                  style:
+                      TextStyle(fontSize: 12, color: AppTheme.textSecondary))),
         ],
       ),
     );
@@ -239,7 +280,9 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: AppTheme.errorColor.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(
+          color: AppTheme.errorColor.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(8)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -248,7 +291,10 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
           Expanded(
             child: Text(
               provider.lastSyncError!,
-              style: const TextStyle(fontSize: 12, color: AppTheme.errorColor, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.errorColor,
+                  fontWeight: FontWeight.w600),
             ),
           ),
           InkWell(
@@ -267,7 +313,8 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
     final outcome = await context.read<CallPlanProvider>().trySync();
     if (!mounted) return;
     if (outcome.failureMessages.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(outcome.failureMessages.join('\n'))));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(outcome.failureMessages.join('\n'))));
     }
   }
 
@@ -279,15 +326,21 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(color: AppTheme.warningColor.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(
+            color: AppTheme.warningColor.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(8)),
         child: Row(
           children: [
-            const Icon(Icons.cloud_upload_outlined, size: 16, color: AppTheme.warningColor),
+            const Icon(Icons.cloud_upload_outlined,
+                size: 16, color: AppTheme.warningColor),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 '$pendingCount action${pendingCount == 1 ? '' : 's'} pending sync — tap to retry',
-                style: const TextStyle(fontSize: 12, color: AppTheme.warningColor, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.warningColor,
+                    fontWeight: FontWeight.w600),
               ),
             ),
           ],
@@ -309,7 +362,8 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
         icon = Icons.edit_note;
         title = 'Draft';
         subtitle = 'Submit this plan to get it approved.';
-        action = ElevatedButton(onPressed: () => _submitPlan(plan.id), child: const Text('Submit'));
+        action = ElevatedButton(
+            onPressed: () => _submitPlan(plan.id), child: const Text('Submit'));
         break;
       case 'submitted':
         color = AppTheme.warningColor;
@@ -322,7 +376,9 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
         icon = Icons.cancel_outlined;
         title = 'Rejected';
         subtitle = plan.rejectionReason;
-        action = ElevatedButton(onPressed: () => _editPlan(plan.id), child: const Text('Edit & Resubmit'));
+        action = ElevatedButton(
+            onPressed: () => _editPlan(plan.id),
+            child: const Text('Edit & Resubmit'));
         break;
       case 'approved':
         color = Colors.blue;
@@ -349,7 +405,9 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -361,8 +419,14 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(plan.planNumber, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-                    Text(title, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text(plan.planNumber,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppTheme.textSecondary)),
+                    Text(title,
+                        style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16)),
                   ],
                 ),
               ),
@@ -370,7 +434,8 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
           ),
           if (subtitle != null) ...[
             const SizedBox(height: 8),
-            Text(subtitle, style: const TextStyle(color: AppTheme.textSecondary)),
+            Text(subtitle,
+                style: const TextStyle(color: AppTheme.textSecondary)),
           ],
           if (action != null) ...[
             const SizedBox(height: 12),
@@ -389,11 +454,15 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$done of $total done', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('$done of $total done',
+            style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 6),
         ClipRRect(
           borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(value: progress, minHeight: 8, backgroundColor: Colors.grey.shade200),
+          child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              backgroundColor: Colors.grey.shade200),
         ),
       ],
     );
@@ -406,13 +475,18 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: InkWell(
-        onTap: plan.isExecutable || visit.isDone ? () => _openVisit(visit, plan.id) : null,
+        onTap: plan.isExecutable || visit.isDone
+            ? () => _openVisit(visit, plan.id)
+            : null,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              CircleAvatar(radius: 16, backgroundColor: color.withOpacity(0.15), child: Icon(icon, color: color, size: 18)),
+              CircleAvatar(
+                  radius: 16,
+                  backgroundColor: color.withOpacity(0.15),
+                  child: Icon(icon, color: color, size: 18)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -420,10 +494,15 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
                   children: [
                     Row(
                       children: [
-                        Text('${visit.sequence}. ', style: const TextStyle(color: AppTheme.textSecondary)),
+                        Text('${visit.sequence}. ',
+                            style:
+                                const TextStyle(color: AppTheme.textSecondary)),
                         Expanded(
                           child: Text(
-                            customer?.code != null ? '${customer!.code} - ${customer.name}' : (customer?.name ?? 'Customer #${visit.customerId}'),
+                            customer?.code != null
+                                ? '${customer!.code} - ${customer.name}'
+                                : (customer?.name ??
+                                    'Customer #${visit.customerId}'),
                             style: const TextStyle(fontWeight: FontWeight.w500),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -431,14 +510,25 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
                         if (visit.isUnplanned)
                           Container(
                             margin: const EdgeInsets.only(left: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                            decoration: BoxDecoration(color: AppTheme.warningColor.withOpacity(0.15), borderRadius: BorderRadius.circular(8)),
-                            child: const Text('Unplanned', style: TextStyle(fontSize: 10, color: AppTheme.warningColor, fontWeight: FontWeight.w600)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 1),
+                            decoration: BoxDecoration(
+                                color: AppTheme.warningColor.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(8)),
+                            child: const Text('Unplanned',
+                                style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppTheme.warningColor,
+                                    fontWeight: FontWeight.w600)),
                           ),
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+                    Text(label,
+                        style: TextStyle(
+                            color: color,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
@@ -451,10 +541,22 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
   }
 
   (Color, IconData, String) _visitStatusStyle(CallPlanVisit visit) {
-    if (visit.isCompleted) return (AppTheme.successColor, Icons.check_circle, VisitOutcomeLabels.label(visit.outcome));
-    if (visit.isCheckedIn) return (AppTheme.primaryColor, Icons.my_location, 'Checked In');
-    if (visit.isSkipped) return (AppTheme.warningColor, Icons.skip_next, 'Skipped');
-    if (visit.isMissed) return (AppTheme.errorColor, Icons.error_outline, 'Missed');
+    if (visit.isCompleted) {
+      return (
+        AppTheme.successColor,
+        Icons.check_circle,
+        VisitOutcomeLabels.label(visit.outcome)
+      );
+    }
+    if (visit.isCheckedIn) {
+      return (AppTheme.primaryColor, Icons.my_location, 'Checked In');
+    }
+    if (visit.isSkipped) {
+      return (AppTheme.warningColor, Icons.skip_next, 'Skipped');
+    }
+    if (visit.isMissed) {
+      return (AppTheme.errorColor, Icons.error_outline, 'Missed');
+    }
     return (AppTheme.textSecondary, Icons.radio_button_unchecked, 'Planned');
   }
 }
@@ -465,7 +567,8 @@ class _AddUnplannedVisitSheet extends StatefulWidget {
   const _AddUnplannedVisitSheet({required this.onSelect});
 
   @override
-  State<_AddUnplannedVisitSheet> createState() => _AddUnplannedVisitSheetState();
+  State<_AddUnplannedVisitSheet> createState() =>
+      _AddUnplannedVisitSheetState();
 }
 
 class _AddUnplannedVisitSheetState extends State<_AddUnplannedVisitSheet> {
@@ -493,57 +596,80 @@ class _AddUnplannedVisitSheetState extends State<_AddUnplannedVisitSheet> {
       maxChildSize: 0.9,
       expand: false,
       builder: (context, scrollController) {
-        return Container(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
-              const SizedBox(height: 16),
-              const Text('Add Unplanned Visit', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: 'Search customers...',
-                  prefixIcon: const Icon(Icons.search),
-                  filled: true,
-                  fillColor: AppTheme.backgroundColor,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-                ),
-                onChanged: (value) {
-                  context.read<CustomerProvider>().fetchCustomers(search: value.isEmpty ? null : value, refresh: true);
-                },
-              ),
-              const SizedBox(height: 16),
-              Expanded(
-                child: Consumer<CustomerProvider>(
-                  builder: (context, provider, _) {
-                    if (provider.isLoading && provider.customers.isEmpty) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (provider.customers.isEmpty) {
-                      return const Center(child: Text('No customers found'));
-                    }
-                    return ListView.builder(
-                      controller: scrollController,
-                      itemCount: provider.customers.length,
-                      itemBuilder: (context, index) {
-                        final customer = provider.customers[index];
-                        return ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: AppTheme.primaryColor.withOpacity(0.1),
-                            child: Text(customer.name[0].toUpperCase(), style: const TextStyle(color: AppTheme.primaryColor, fontWeight: FontWeight.bold)),
-                          ),
-                          title: Text(customer.code != null ? '${customer.code} - ${customer.name}' : customer.name),
-                          subtitle: customer.fullAddress.isNotEmpty ? Text(customer.fullAddress, maxLines: 1, overflow: TextOverflow.ellipsis) : null,
-                          onTap: () => widget.onSelect(customer),
-                        );
-                      },
-                    );
+        return SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(2))),
+                const SizedBox(height: 16),
+                const Text('Add Unplanned Visit',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: 'Search customers...',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: AppTheme.backgroundColor,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none),
+                  ),
+                  onChanged: (value) {
+                    context.read<CustomerProvider>().fetchCustomers(
+                        search: value.isEmpty ? null : value, refresh: true);
                   },
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                Expanded(
+                  child: Consumer<CustomerProvider>(
+                    builder: (context, provider, _) {
+                      if (provider.isLoading && provider.customers.isEmpty) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (provider.customers.isEmpty) {
+                        return const Center(child: Text('No customers found'));
+                      }
+                      return ListView.builder(
+                        controller: scrollController,
+                        itemCount: provider.customers.length,
+                        itemBuilder: (context, index) {
+                          final customer = provider.customers[index];
+                          return ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor:
+                                  AppTheme.primaryColor.withOpacity(0.1),
+                              child: Text(customer.name[0].toUpperCase(),
+                                  style: const TextStyle(
+                                      color: AppTheme.primaryColor,
+                                      fontWeight: FontWeight.bold)),
+                            ),
+                            title: Text(customer.code != null
+                                ? '${customer.code} - ${customer.name}'
+                                : customer.name),
+                            subtitle: customer.fullAddress.isNotEmpty
+                                ? Text(customer.fullAddress,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis)
+                                : null,
+                            onTap: () => widget.onSelect(customer),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
