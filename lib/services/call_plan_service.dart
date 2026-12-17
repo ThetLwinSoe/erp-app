@@ -227,8 +227,6 @@ class CallPlanService {
         401: 'Session expired. Please log in again.',
         403: 'Access denied',
         404: 'Call plan not found',
-        409:
-            'This conflicts with the current state - pull to refresh and try again.',
         500: 'Server error. Please try again later.',
       });
 }
