@@ -178,7 +178,8 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     _statusFilter = status;
     notifyListeners();
 
-    final result = await _service.getPlans(page: page, dateFrom: dateFrom, dateTo: dateTo, status: status);
+    final result = await _service.getPlans(
+        page: page, dateFrom: dateFrom, dateTo: dateTo, status: status);
 
     if (result.success && result.data != null) {
       if (refresh || page == 1) {
@@ -201,12 +202,14 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
   // validate.js) - a padded month grid (max 6 weeks) never comes close to that many plans.
   static const int _kCalendarLimit = 100;
 
-  Future<void> fetchCalendarPlans({required String dateFrom, required String dateTo}) async {
+  Future<void> fetchCalendarPlans(
+      {required String dateFrom, required String dateTo}) async {
     _isLoadingCalendar = true;
     _calendarError = null;
     notifyListeners();
 
-    final result = await _service.getPlans(dateFrom: dateFrom, dateTo: dateTo, limit: _kCalendarLimit);
+    final result = await _service.getPlans(
+        dateFrom: dateFrom, dateTo: dateTo, limit: _kCalendarLimit);
 
     _isLoadingCalendar = false;
     if (result.success && result.data != null) {
@@ -219,11 +222,19 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
 
   Future<void> loadNextPage() async {
     if (!hasNextPage || _isLoading) return;
-    await fetchPlans(page: _currentPage + 1, dateFrom: _dateFrom, dateTo: _dateTo, status: _statusFilter);
+    await fetchPlans(
+        page: _currentPage + 1,
+        dateFrom: _dateFrom,
+        dateTo: _dateTo,
+        status: _statusFilter);
   }
 
   Future<void> refreshPlans() async {
-    await fetchPlans(dateFrom: _dateFrom, dateTo: _dateTo, status: _statusFilter, refresh: true);
+    await fetchPlans(
+        dateFrom: _dateFrom,
+        dateTo: _dateTo,
+        status: _statusFilter,
+        refresh: true);
   }
 
   Future<bool> fetchPlanById(int id) async {
@@ -255,7 +266,8 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     _errorMessage = null;
     notifyListeners();
 
-    final result = await _service.createPlan(planDate: planDate, visits: visits, notes: notes, submit: submit);
+    final result = await _service.createPlan(
+        planDate: planDate, visits: visits, notes: notes, submit: submit);
 
     _isLoading = false;
     if (result.success && result.data != null) {
@@ -278,11 +290,30 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     _errorMessage = null;
     notifyListeners();
 
-    final result = await _service.updatePlan(id, planDate: planDate, visits: visits, notes: notes);
+    final result = await _service.updatePlan(id,
+        planDate: planDate, visits: visits, notes: notes);
 
     _isLoading = false;
     if (result.success && result.data != null) {
       _selectedPlan = result.data;
+      notifyListeners();
+      return result.data;
+    } else {
+      _errorMessage = result.message;
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<CallPlan?> copyPlan(int id, {required String planDate}) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await _service.copyPlan(id, planDate: planDate);
+
+    _isLoading = false;
+    if (result.success && result.data != null) {
       notifyListeners();
       return result.data;
     } else {
@@ -327,7 +358,8 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
   /// Best-effort: the queued action (see _queueAndSync) is what must not be lost, not this
   /// preview of it. If the local cache can't be read/written for any reason, the UI simply
   /// doesn't update instantly - fetchTodayPlan()'s next successful call reconciles it anyway.
-  Future<void> _applyOptimisticVisitPatch(int visitId, Map<String, dynamic> patch) async {
+  Future<void> _applyOptimisticVisitPatch(
+      int visitId, Map<String, dynamic> patch) async {
     try {
       final cached = await _localDb.getLatestCachedPlan();
       if (cached == null) return;
@@ -347,7 +379,8 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     }
   }
 
-  Future<void> _appendOptimisticVisit(Customer customer, String? objective, String placeholderStatus) async {
+  Future<void> _appendOptimisticVisit(
+      Customer customer, String? objective, String placeholderStatus) async {
     try {
       await _doAppendOptimisticVisit(customer, objective, placeholderStatus);
     } catch (_) {
@@ -355,12 +388,18 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     }
   }
 
-  Future<void> _doAppendOptimisticVisit(Customer customer, String? objective, String placeholderStatus) async {
+  Future<void> _doAppendOptimisticVisit(
+      Customer customer, String? objective, String placeholderStatus) async {
     final cached = await _localDb.getLatestCachedPlan();
     if (cached == null) return;
 
     final visits = (cached['visits'] as List).cast<Map<String, dynamic>>();
-    final nextSequence = visits.isEmpty ? 1 : (visits.map((v) => v['sequence'] as int? ?? 0).reduce((a, b) => a > b ? a : b) + 1);
+    final nextSequence = visits.isEmpty
+        ? 1
+        : (visits
+                .map((v) => v['sequence'] as int? ?? 0)
+                .reduce((a, b) => a > b ? a : b) +
+            1);
 
     final placeholder = {
       // Negative id: clearly not a real server id, and never collides with one - replaced
@@ -420,7 +459,8 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     return true;
   }
 
-  Future<bool> addUnplannedVisit(int planId, {required Customer customer, String? objective}) async {
+  Future<bool> addUnplannedVisit(int planId,
+      {required Customer customer, String? objective}) async {
     _errorMessage = null;
     if (_todayPlan == null) return false;
 
@@ -430,7 +470,10 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     return _queueAndSync(
       type: 'add_visit',
       callPlanId: planId,
-      payload: {'customerId': customer.id, if (objective != null && objective.isNotEmpty) 'objective': objective},
+      payload: {
+        'customerId': customer.id,
+        if (objective != null && objective.isNotEmpty) 'objective': objective
+      },
     );
   }
 
@@ -445,7 +488,8 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     // gets permanently rejected ("clientTime cannot be in the future"), every single time.
     final clientTime = DateTime.now().toUtc().toIso8601String();
 
-    await _applyOptimisticVisitPatch(visitId, {'status': 'checked_in', 'checkInAt': clientTime});
+    await _applyOptimisticVisitPatch(
+        visitId, {'status': 'checked_in', 'checkInAt': clientTime});
     notifyListeners();
 
     return _queueAndSync(
@@ -498,7 +542,8 @@ class CallPlanProvider with ChangeNotifier, WidgetsBindingObserver {
     // gets permanently rejected ("clientTime cannot be in the future"), every single time.
     final clientTime = DateTime.now().toUtc().toIso8601String();
 
-    await _applyOptimisticVisitPatch(visitId, {'status': 'skipped', 'skipReason': reason});
+    await _applyOptimisticVisitPatch(
+        visitId, {'status': 'skipped', 'skipReason': reason});
     notifyListeners();
 
     return _queueAndSync(
