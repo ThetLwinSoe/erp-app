@@ -138,10 +138,11 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // The "Add unplanned visit" button is deliberately unavailable to a Sale Rep - only a
-    // manager/admin running their own plan keeps it (see addUnplannedVisit in
-    // callPlans.service.js on the backend for the matching authorization rule).
-    final isSaleRep = context.watch<AuthProvider>().user?.isSaleRep ?? false;
+    // The "Add unplanned visit" button is unavailable to a Sale Rep unless they've been
+    // granted unplannedVisitAccess - every other role always keeps it (see addUnplannedVisit
+    // in callPlans.service.js on the backend for the matching authorization rule).
+    final canAddUnplannedVisit =
+        context.watch<AuthProvider>().user?.canAddUnplannedVisit ?? true;
 
     return Scaffold(
       body: Consumer<CallPlanProvider>(
@@ -156,7 +157,7 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
             onRefresh: _load,
             child: plan == null
                 ? _buildEmptyState()
-                : _buildPlan(plan, isSaleRep, provider),
+                : _buildPlan(plan, canAddUnplannedVisit, provider),
           );
         },
       ),
@@ -202,7 +203,8 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
     );
   }
 
-  Widget _buildPlan(CallPlan plan, bool isSaleRep, CallPlanProvider provider) {
+  Widget _buildPlan(
+      CallPlan plan, bool canAddUnplannedVisit, CallPlanProvider provider) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
@@ -219,7 +221,7 @@ class _TodayPlanScreenState extends State<TodayPlanScreen> {
           const SizedBox(height: 16),
         ],
         ...plan.visits.map((visit) => _buildVisitCard(visit, plan)),
-        if (plan.isExecutable && !isSaleRep) ...[
+        if (plan.isExecutable && canAddUnplannedVisit) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _addUnplannedVisit(plan.id),
