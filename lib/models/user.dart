@@ -6,6 +6,7 @@ class User {
   final int? companyId;
   final Company? company;
   final bool callPlanAccess;
+  final bool unplannedVisitAccess;
 
   User({
     required this.id,
@@ -15,6 +16,7 @@ class User {
     this.companyId,
     this.company,
     this.callPlanAccess = false,
+    this.unplannedVisitAccess = false,
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -28,6 +30,7 @@ class User {
           ? Company.fromJson(json['company'] ?? json['Company'])
           : null,
       callPlanAccess: json['callPlanAccess'] ?? false,
+      unplannedVisitAccess: json['unplannedVisitAccess'] ?? false,
     );
   }
 
@@ -39,6 +42,7 @@ class User {
       'role': role,
       'companyId': companyId,
       'callPlanAccess': callPlanAccess,
+      'unplannedVisitAccess': unplannedVisitAccess,
     };
   }
 
@@ -48,6 +52,11 @@ class User {
   /// Same two-knob gate as the web app's canAccessCallPlan: the company must have the
   /// feature on, and the user needs their own access flag unless they're an admin.
   bool get canUseCallPlan => (company?.callPlanEnabled ?? false) && (callPlanAccess || isAdmin);
+
+  /// Sub-permission of callPlanAccess: only a Sale Rep is ever blocked from adding an
+  /// unplanned visit (mirrors the backend's addUnplannedVisit gate in callPlans.service.js) -
+  /// every other role already passes.
+  bool get canAddUnplannedVisit => !isSaleRep || unplannedVisitAccess;
 
   /// A Sale Rep with Call Plan access must take orders only through a checked-in visit -
   /// the free-form "New Sale" entry points (Dashboard quick action, Sales tab FAB/empty
