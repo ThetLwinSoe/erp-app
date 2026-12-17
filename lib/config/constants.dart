@@ -33,5 +33,5 @@ class AppConstants {
 
   // App Info
   static const String appName = 'ERP Sales App';
-  static const String appVersion = '1.0.6';
+  static const String appVersion = '1.1.0';
 }

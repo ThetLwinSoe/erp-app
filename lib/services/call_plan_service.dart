@@ -26,14 +26,17 @@ class CallPlanService {
             // an error the rep sees.
           }
         }
-        return ApiResponse.success(data != null ? CallPlan.fromJson(data) : null);
+        return ApiResponse.success(
+            data != null ? CallPlan.fromJson(data) : null);
       }
 
       return ApiResponse.error("Failed to load today's plan");
     } on DioException catch (e) {
       try {
         final cached = await _localDb.getLatestCachedPlan();
-        if (cached != null) return ApiResponse.success(CallPlan.fromJson(cached));
+        if (cached != null) {
+          return ApiResponse.success(CallPlan.fromJson(cached));
+        }
       } catch (_) {
         // Fall through to the network error below.
       }
@@ -56,7 +59,8 @@ class CallPlanService {
       if (dateTo != null) queryParams['dateTo'] = dateTo;
       if (status != null && status.isNotEmpty) queryParams['status'] = status;
 
-      final response = await _api.get('/call-plans', queryParameters: queryParams);
+      final response =
+          await _api.get('/call-plans', queryParameters: queryParams);
 
       if (response.statusCode == 200) {
         final items = response.data['data'] as List;
@@ -113,7 +117,8 @@ class CallPlanService {
       });
 
       if (response.statusCode == 201) {
-        return ApiResponse.success(CallPlan.fromJson(response.data['data']), message: response.data['message']);
+        return ApiResponse.success(CallPlan.fromJson(response.data['data']),
+            message: response.data['message']);
       }
 
       return ApiResponse.error('Failed to create plan');
@@ -138,7 +143,8 @@ class CallPlanService {
       });
 
       if (response.statusCode == 200) {
-        return ApiResponse.success(CallPlan.fromJson(response.data['data']), message: response.data['message']);
+        return ApiResponse.success(CallPlan.fromJson(response.data['data']),
+            message: response.data['message']);
       }
 
       return ApiResponse.error('Failed to update plan');
@@ -149,7 +155,31 @@ class CallPlanService {
     }
   }
 
-  Future<ApiResponse<CallPlan>> updateStatus(int id, String status, {String? reason}) async {
+  /// Copies this plan's customer list onto a brand-new draft for [planDate] - the mobile
+  /// counterpart to the web's "Copy to new date" action (CallPlanDetails.jsx). The response
+  /// is the bare new plan (no `visits` include), which is fine: the caller navigates straight
+  /// to CreatePlanScreen(planId: ...), which re-fetches the full plan itself.
+  Future<ApiResponse<CallPlan>> copyPlan(int id,
+      {required String planDate}) async {
+    try {
+      final response =
+          await _api.post('/call-plans/$id/copy', data: {'planDate': planDate});
+
+      if (response.statusCode == 201) {
+        return ApiResponse.success(CallPlan.fromJson(response.data['data']),
+            message: response.data['message']);
+      }
+
+      return ApiResponse.error('Failed to copy plan');
+    } on DioException catch (e) {
+      return ApiResponse.error(_getErrorMessage(e));
+    } catch (e) {
+      return ApiResponse.error('An unexpected error occurred');
+    }
+  }
+
+  Future<ApiResponse<CallPlan>> updateStatus(int id, String status,
+      {String? reason}) async {
     try {
       final response = await _api.patch('/call-plans/$id/status', data: {
         'status': status,
@@ -157,7 +187,8 @@ class CallPlanService {
       });
 
       if (response.statusCode == 200) {
-        return ApiResponse.success(CallPlan.fromJson(response.data['data']), message: response.data['message']);
+        return ApiResponse.success(CallPlan.fromJson(response.data['data']),
+            message: response.data['message']);
       }
 
       return ApiResponse.error('Failed to update plan status');
@@ -172,12 +203,15 @@ class CallPlanService {
   /// all go through this one endpoint now via CallPlanProvider's offline queue, instead of each
   /// having its own direct single-action call, so every action is idempotent by clientUuid and
   /// works the same way online or offline. See CallPlanSyncService for the queueing/retry logic.
-  Future<ApiResponse<List<Map<String, dynamic>>>> syncActions(List<Map<String, dynamic>> actions) async {
+  Future<ApiResponse<List<Map<String, dynamic>>>> syncActions(
+      List<Map<String, dynamic>> actions) async {
     try {
-      final response = await _api.post('/call-plans/sync', data: {'actions': actions});
+      final response =
+          await _api.post('/call-plans/sync', data: {'actions': actions});
 
       if (response.statusCode == 200) {
-        return ApiResponse.success((response.data['data'] as List).cast<Map<String, dynamic>>());
+        return ApiResponse.success(
+            (response.data['data'] as List).cast<Map<String, dynamic>>());
       }
 
       return ApiResponse.error('Failed to sync');
@@ -188,11 +222,11 @@ class CallPlanService {
     }
   }
 
-  String _getErrorMessage(DioException e) => mapDioErrorMessage(e, statusMessages: const {
+  String _getErrorMessage(DioException e) =>
+      mapDioErrorMessage(e, statusMessages: const {
         401: 'Session expired. Please log in again.',
         403: 'Access denied',
         404: 'Call plan not found',
-        409: 'This conflicts with the current state - pull to refresh and try again.',
         500: 'Server error. Please try again later.',
       });
 }
